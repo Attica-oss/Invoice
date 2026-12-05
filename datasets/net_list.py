@@ -116,7 +116,9 @@ def net_list() -> pl.LazyFrame:
         )
         .with_columns(service=_service_expr())
         .drop("stuffing", "customer", "customer_ox", "stuffing_ox", "date_plugged")
-        .with_columns(service_storage=pl.col("service") + " - " + pl.col("storage_type"))
+        .with_columns(
+            service_storage=pl.col("service") + " - " + pl.col("storage_type")
+        )
         .sort("date")
         .join_asof(
             unloading_price(),

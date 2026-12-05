@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 
-
 import polars as pl
-
 
 
 class Numbers(Enum):
@@ -66,3 +63,14 @@ class CastToNumbers:
                 return column.fill_null("0").cast(pl.Int16, strict=is_strict)
             case Numbers.INT32:
                 return column.fill_null("0").cast(pl.Int32, strict=is_strict)
+
+
+# def _to_f64(column: str) -> pl.Expr:
+#     return (
+#         pl.col(column)
+#         .cast(pl.Utf8)
+#         .str.strip_chars()
+#         .replace("", None)
+#         .cast(pl.Float64, strict=False)
+#         .fill_null(0.0)
+#     )

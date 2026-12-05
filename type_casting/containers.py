@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import polars as pl
+from scan_google_sheet import scan_google_sheet
 
-from data_source.make_dataset import load_gsheet_data
+# from data_source.make_dataset import load_gsheet_data
 from data_source.sheet_ids import TRANSFER_SHEET_NAME, TRANSPORT_SHEET_ID
 from type_casting.validations import MovementType
 
@@ -20,7 +21,7 @@ def filter_containers(lf: pl.LazyFrame) -> pl.LazyFrame:
 
 def load_containers() -> pl.LazyFrame:
     """Loads the containers data as a collected Polars DataFrame."""
-    return load_gsheet_data(
+    return scan_google_sheet(
         sheet_id=TRANSPORT_SHEET_ID, sheet_name=TRANSFER_SHEET_NAME
     ).pipe(filter_containers)
 
