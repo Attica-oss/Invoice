@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.14"
+__generated_with = "0.25.1"
 app = marimo.App(width="columns")
 
 with app.setup:
@@ -105,6 +105,7 @@ def _():
 @app.cell
 def _(stuffing_summary_df):
     stuffing_summary_df
+    return
 
 
 @app.cell
@@ -141,7 +142,7 @@ def _(
             font-size: 16px;
             line-height: 1.45;
         ">
-       
+   
 
 
             <tr>
@@ -196,7 +197,7 @@ def _(
                 <td colspan="3" style="height:18px;"></td>
             </tr>
 
-    
+
         </table>
         """
     )
@@ -251,6 +252,7 @@ def _(
             actions,
         ]
     )
+    return
 
 
 @app.cell(hide_code=True)
@@ -269,6 +271,7 @@ def _(month_selector, select_report, stuffing_df):
         ),
         kind="warn",
     ) if not _has_data else None
+    return
 
 
 @app.function
@@ -283,7 +286,7 @@ def format_datestr_to_month_year(date_str: str) -> str:
 @app.cell(hide_code=True)
 def _(pricing_df):
     metrics_df = mo.sql(
-        """
+        f"""
         With a AS (FROM pricing_df
 
         SELECT Description,Variant,"Unit Price",QTY,ROUND("Unit Price" * QTY,2) AS total_price
@@ -299,7 +302,7 @@ def _(pricing_df):
 @app.cell(hide_code=True)
 def _(stuffing_df):
     stuffing_summary_df = mo.sql(
-        """
+        f"""
         WITH
             main AS (
                 FROM
@@ -352,9 +355,9 @@ def _(month_selector, stuffing_dataset):
 @app.cell(hide_code=True)
 def _(stuffing_df):
     summary_df = mo.sql(
-        """
+        f"""
         WITH
-   
+
             normal_stuffing AS (
                 FROM
                     stuffing_df
@@ -385,7 +388,7 @@ def _(stuffing_df):
             )
 
 
-    
+
 
         FROM normal_stuffing
         UNION ALL
@@ -401,7 +404,7 @@ def _(stuffing_df):
 @app.cell(hide_code=True)
 def _(summary_df):
     pricing_df = mo.sql(
-        """
+        f"""
         WITH bc AS (FROM
             price_df
         WHERE
@@ -435,12 +438,13 @@ def _(bc_df, copy_button):
     mo.stop(not copy_button.value)
     bc_df.write_clipboard()  # tab-separated, pastes cleanly into BC / Excel
     mo.md("✅ Copied to clipboard")
+    return
 
 
 @app.cell(hide_code=True)
 def _(pricing_df):
     bc_df = mo.sql(
-        """
+        f"""
         FROM pricing_df
             SELECT * EXCLUDE("Unit Price")
         WHERE QTY > 0
@@ -452,18 +456,19 @@ def _(pricing_df):
 @app.cell(hide_code=True)
 def _(pricing_df):
     _df = mo.sql(
-        """
+        f"""
         FROM pricing_df
             SELECT *, ("Unit Price" * QTY)::DECIMAL AS total_price
         WHERE QTY > 0
         """
     )
+    return
 
 
 @app.cell(hide_code=True)
 def _(pricing_df):
     service_breakdown_df = mo.sql(
-        """
+        f"""
         WITH
             mapped AS (
                 FROM
@@ -533,7 +538,7 @@ def _(
             "date_range": f"{format_datestr_to_month_year(month_selector.value)}",
             "client": f"{select_report.value}",
             "summary_rows": [
-           
+       
                 None,  # blank row
                 {
                     "label": "Normal Hours",
@@ -553,7 +558,7 @@ def _(
                     "unit": "Tons",
                     "italic": True,
                 },
-            
+        
                 None,
                 {
                     "label": "Total Tonnage",
@@ -575,7 +580,7 @@ def _(
             "df": stuffing_df,
             "header_color": "#f35f97",
         }
-    
+
     }
     return (reports,)
 
@@ -592,6 +597,7 @@ def _(month_selector, reports, save_button, select_report):
         output_path=f"output/{select_report.value} CCCS - {format_datestr_to_month_year(month_selector.value)}.xlsx",
     )
     mo.md(f"✅ Saved to `{output_file}`")
+    return
 
 
 if __name__ == "__main__":

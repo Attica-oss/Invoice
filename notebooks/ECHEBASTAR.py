@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.0"
+__generated_with = "0.25.2"
 app = marimo.App(width="columns")
 
 with app.setup:
@@ -42,7 +42,9 @@ def _():
         "Jun 2026": "2026-06-01",
         "Jul 2026": "2026-07-01",
         "Aug 2026": "2026-08-01",
-        "Sep 2026": "2026-09-01"
+        "Sep 2026": "2026-09-01",
+        "Oct 2026": "2026-10-01",
+        "Nov 2026": "2026-11-01"
     }
 
 

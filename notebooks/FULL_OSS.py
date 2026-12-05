@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.1"
+__generated_with = "0.26.1"
 app = marimo.App(width="full")
 
 with app.setup:
@@ -235,9 +235,8 @@ def _(report_status_df, select_report):
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
- 
+
     """)
-    return
 
 
 @app.cell
@@ -298,7 +297,14 @@ def _(
             actions,
         ]
     )
-    return
+
+
+@app.cell
+def _(to_filter_transfer_df):
+    container_on_plug = to_filter_transfer_df.filter(
+        pl.col("exit_date").is_null()
+    )
+    container_on_plug
 
 
 @app.cell
@@ -310,6 +316,16 @@ def _():
         sheet_name="report_status",
     )
     return (report_status_df,)
+
+
+@app.cell(hide_code=True)
+def _(report_status_df):
+    _df = mo.sql(
+        f"""
+        FROM report_status_df
+        """,
+        output=False
+    )
 
 
 @app.cell(hide_code=True)
@@ -448,7 +464,6 @@ def _():
     mo.md(r"""
     ## Datasets
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -456,7 +471,6 @@ def _():
     mo.md(r"""
     ### Stuffing ::lucide:container::
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -480,7 +494,6 @@ def _(stuffing_old_df):
         GROUP BY ALL
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -488,7 +501,6 @@ def _():
     mo.md(r"""
     ### Electricity ::lucide:plug-zap::
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -505,6 +517,7 @@ def _(end_date, select_report, start_date, stuffing_dataset):
             tonnage,
             set_point,
             date_out,
+            comments,
             CASE
                 WHEN operation_type NOT LIKE '%OSS%' THEN 0
                 ELSE days_on_plug
@@ -524,10 +537,9 @@ def _(end_date, select_report, start_date, stuffing_dataset):
         """,
         output=False
     )
-    return
 
 
-@app.cell(hide_code=True)
+@app.cell
 def _(end_date, select_report, start_date, stuffing_dataset):
     stuffing_df = mo.sql(
         f"""
@@ -544,7 +556,7 @@ def _(end_date, select_report, start_date, stuffing_dataset):
             monitoring_price,
             total_electricity,
             total AS total_price,
-            CASE WHEN location = 'LML' THEN '' ELSE location END  AS remarks
+            CASE WHEN "comments" <> '' THEN "comments" WHEN location IN ('LML','For Completion') THEN '' ELSE location END  AS remarks
 
         WHERE
             customer = 'MAERSKLINE' AND
@@ -643,7 +655,6 @@ def _():
     mo.md(r"""
     ### Net List
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -677,7 +688,6 @@ def _():
     mo.md(r"""
     ### Shore Crane ::lucide:git-pull-request-create::
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -799,7 +809,6 @@ def _():
     mo.md(r"""
     ### Transfer
     """)
-    return
 
 
 @app.cell
@@ -839,16 +848,6 @@ def _():
     mo.md(r"""
     #### Container still on plug
     """)
-    return
-
-
-@app.cell
-def _(to_filter_transfer_df):
-    container_on_plug = to_filter_transfer_df.filter(
-        pl.col("exit_date").is_null()
-    )
-    container_on_plug
-    return
 
 
 @app.cell(hide_code=True)
@@ -914,6 +913,7 @@ def _(transfer_df):
                         ELSE 'Normal Hours'
                     END AS overtime
                 GROUP BY ALL
+            HAVING driver <> 'THIRD PARTY'
             ),
             sort_order AS (
                 SELECT
@@ -957,7 +957,6 @@ def _():
     mo.md(r"""
     ## Summaries Df (Business Central line items)
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -965,7 +964,6 @@ def _():
     mo.md(r"""
     -- Stuffing
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1045,7 +1043,6 @@ def _():
     mo.md(r"""
     --- Net List
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1095,7 +1092,6 @@ def _():
     mo.md(r"""
     --- Shore Crane
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1127,7 +1123,6 @@ def _():
     mo.md(r"""
     --- Transfer
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -1159,7 +1154,6 @@ def _():
     mo.md(r"""
     ## Combined Summaries
     """)
-    return
 
 
 @app.cell
@@ -1256,7 +1250,6 @@ def _(bc_df, copy_button):
     mo.stop(not copy_button.value)
     bc_df.write_clipboard()  # tab-separated, pastes cleanly into BC / Excel
     mo.md("✅ Copied to clipboard")
-    return
 
 
 @app.cell(hide_code=True)
@@ -1376,7 +1369,6 @@ def _(month_selector, reports, save_button, select_report):
         output_path=f"output/{select_report.value} STO - {format_datestr_to_month_year(month_selector.value)}.xlsx",
     )
     mo.md(f"✅ Saved to `{output_file}`")
-    return
 
 
 if __name__ == "__main__":

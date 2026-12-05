@@ -112,7 +112,9 @@ _calendar_days: pl.Expr = (
 def load_pallet_dataset() -> pl.LazyFrame:
     """Raw pallet/liner sheet for the current year."""
     return (
-        scan_google_sheet(sheet_id=STUFFING_SHEET_ID, sheet_name=LINER_PALLET_SHEET_NAME)
+        scan_google_sheet(
+            sheet_id=STUFFING_SHEET_ID, sheet_name=LINER_PALLET_SHEET_NAME
+        )
         .filter(pl.col("date").dt.year().eq(CURRENT_YEAR))
         .select(
             pl.col("date"),
@@ -175,7 +177,9 @@ def coa() -> pl.LazyFrame:
 
     return (
         scan_google_sheet(sheet_id=STUFFING_SHEET_ID, sheet_name=PLUGIN_SHEET_NAME)
-        .filter(pl.col("date_out").dt.year().eq(CURRENT_YEAR) | pl.col("date_out").is_null())
+        .filter(
+            pl.col("date_out").dt.year().eq(CURRENT_YEAR) | pl.col("date_out").is_null()
+        )
         .select(
             pl.col("vessel_client").str.to_uppercase().cast(enum_customer()),
             pl.col("customer").cast(pl.Enum(shipper)),
@@ -189,13 +193,20 @@ def coa() -> pl.LazyFrame:
             pl.col("set_point"),
             pl.col("date_out"),
             pl.col("location"),
+            pl.when(pl.col("comments").ne(""))
+            .then(pl.col("comments"))
+            .when(pl.col("location").is_in(["LML", "For Completion"]))
+            .then(pl.lit(""))
+            .otherwise(pl.col("location")),
         )
         .with_columns(
             pl.col("date_plugged").cast(pl.Date, strict=False),
             pl.col("date_out").cast(pl.Date, strict=False),
         )
         .with_columns(
-            days_on_plug=pl.when(still_plugged | transfer_direct | on_plug | plugged_only)
+            days_on_plug=pl.when(
+                still_plugged | transfer_direct | on_plug | plugged_only
+            )
             .then(pl.lit(0, dtype=pl.Int64))
             .when(partially_stuffed)
             .then(_calendar_days)
@@ -204,7 +215,10 @@ def coa() -> pl.LazyFrame:
             .then(0)
             .otherwise(prices.plugin),
             monitoring_price=pl.when(
-                still_plugged | transfer_direct | on_plug_or_partially_stuffed | plugged_only
+                still_plugged
+                | transfer_direct
+                | on_plug_or_partially_stuffed
+                | plugged_only
             )
             .then(0)
             .otherwise(prices.monitoring),
@@ -218,9 +232,13 @@ def coa() -> pl.LazyFrame:
             .then(prices.magnum_electricity)
             .otherwise(prices.standard_electricity)
         )
-        .with_columns(total_electricity=pl.col("electricity_unit_price") * pl.col("days_on_plug"))
         .with_columns(
-            total=pl.col("plugin_price") + pl.col("monitoring_price") + pl.col("total_electricity")
+            total_electricity=pl.col("electricity_unit_price") * pl.col("days_on_plug")
+        )
+        .with_columns(
+            total=pl.col("plugin_price")
+            + pl.col("monitoring_price")
+            + pl.col("total_electricity")
         )
     )
 
@@ -267,7 +285,10 @@ def stuffing_issues() -> pl.LazyFrame:
 
     liner_issues = (
         pallet()
-        .filter(_remark_contains("Liner") & pl.col("shipping_line").cast(pl.Utf8).ne("CMA CGM"))
+        .filter(
+            _remark_contains("Liner")
+            & pl.col("shipping_line").cast(pl.Utf8).ne("CMA CGM")
+        )
         .select(
             pl.col("date").alias("date_plugged"),
             pl.lit(None, dtype=pl.Date).alias("date_out"),

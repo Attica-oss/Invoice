@@ -60,6 +60,7 @@ WASHING_INVOICE_TO: list[str] = [
     "CMA CGM",
     "ECHEBASTAR",
     "ATUNSA",
+    "ATUNSA NV",
     "INPESCA",
     "INPESCA S.A",
     "INVALID",

@@ -372,6 +372,7 @@ def _additional() -> pl.LazyFrame:
             pl.col("End Time").alias("end_time"),
             pl.col("Num of Stevedores")
             .str.replace("To check", "0")
+             .str.replace("Error", "0")
             .cast(pl.Int32)
             .alias("number_of_stevedores"),
         )

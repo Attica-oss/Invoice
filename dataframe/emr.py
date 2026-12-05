@@ -30,6 +30,7 @@ WASHING_INVOICE_TO = [
     "CMA CGM",
     "ECHEBASTAR",
     "ATUNSA",
+    "ATUNSA NV",
     "INPESCA",
     "INPESCA S.A",
     "INVALID",

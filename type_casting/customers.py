@@ -11,7 +11,7 @@ CUSTOMERS: pl.LazyFrame = load_gsheet_data(MASTER_ID, CLIENT_SHEET_NAME)
 def enum_customer() -> pl.Enum:
     """Calls the master validation sheet and convert customer to an enum"""
     return pl.Enum(
-        CUSTOMERS.select(pl.col("Vessel/Client").str.to_uppercase())
+        CUSTOMERS.filter(pl.col("EndActiveDate").is_null()).select(pl.col("Vessel/Client").str.to_uppercase())
         .collect()
         .to_series()
         .unique()
@@ -22,7 +22,7 @@ def enum_customer() -> pl.Enum:
 def customers(customer_type: str) -> list[str]:
     """Calls the master validation sheet and convert the type of customer to a list"""
     return (
-        CUSTOMERS.filter(pl.col("Type") == customer_type)
+        CUSTOMERS.filter((pl.col("Type") == customer_type).and_(pl.col("EndActiveDate").is_null()))
         .select(pl.col("Vessel/Client"))
         .collect()
         .to_series()

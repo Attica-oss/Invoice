@@ -1,2 +1,2 @@
 # data_source/config.py
-TIMEOUT = 30
+TIMEOUT = 300

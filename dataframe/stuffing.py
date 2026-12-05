@@ -72,7 +72,7 @@ def load_pallet_dataset() -> pl.LazyFrame:
         .select(
             pl.col("date"),
             pl.col("container_number").cast(dtype=containers_enum),
-            pl.col("shipping_line").cast(dtype=pl.Enum(shipping_line + ["SAPMER"])),
+            pl.col("shipping_line").cast(dtype=pl.Enum(shipping_line + ["SAPMER","ATUNSA"])),
             pl.col("assigned_to").str.to_uppercase(),
             pl.col("remarks").cast(dtype=PalletType.enum_dtype()),
         )
@@ -130,6 +130,11 @@ def _coa() -> pl.LazyFrame:
             pl.col("set_point"),
             pl.col("date_out"),
             pl.col("location"),
+            pl.when(pl.col("comments").ne(""))
+            .then(pl.col("comments"))
+            .when(pl.col("location").is_in(["LML", "For Completion","IOT"]))
+            .then(pl.lit(""))
+            .otherwise(pl.col("location")).alias("comments")
         )
         .with_columns(
             pl.col("date_plugged").cast(pl.Date, strict=False),

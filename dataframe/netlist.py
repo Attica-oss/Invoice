@@ -388,7 +388,7 @@ def _netList() -> pl.LazyFrame:
         .with_columns(
             invoice_value=(
                 pl.col("unit_price").round(3) * pl.col("total_tonnage").round(3)
-            ).cast(pl.Decimal(scale=3))
+            ).cast(pl.Decimal(scale=3),strict=False)
         )
         .select(
             pl.col("day_name"),

@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.0"
+__generated_with = "0.25.1"
 app = marimo.App(width="columns")
 
 with app.setup:
@@ -10,13 +10,13 @@ with app.setup:
 
     import marimo as mo
     import polars as pl
-    from scan_google_sheet import scan_google_sheet
+    # from scan_google_sheet import scan_google_sheet
 
     from data import bc_items_lf
-    from dataframe import forklift, hatch_to_hatch
+    from dataframe import forklift_salt,forklift, hatch_to_hatch
     from datasets import (
         coa,
-        forklift_salt,
+
         genesis_raw,
         load_salt,
         net_list,
@@ -91,6 +91,13 @@ def get_first_value(
 
 @app.cell
 def _():
+    from scan_google_sheet import scan_google_sheet
+
+    return (scan_google_sheet,)
+
+
+@app.cell
+def _(scan_google_sheet):
     well_inv_df = scan_google_sheet(
         url="https://docs.google.com/spreadsheets/d/1PvTkl6DYZdhtaiNshz0qwtSPxC8S1OOeu905NmhFKNs/edit?gid=1301483182#gid=1301483182",
         sheet_name="WelltoWell",
@@ -436,12 +443,22 @@ def _(bc_df, copy_button):
 
 
 @app.cell
-def _():
+def _(scan_google_sheet):
     report_status_df = scan_google_sheet(
         url="https://docs.google.com/spreadsheets/d/1xNh4SiP_xw8Ck1baLhFazBsmMLIbOHjF4tg_M89efvI/edit?gid=1899664910#gid=1899664910",
         sheet_name="report_status",
     )
     return (report_status_df,)
+
+
+@app.cell(hide_code=True)
+def _(report_status_df):
+    _df = mo.sql(
+        f"""
+        FROM report_status_df
+        """
+    )
+    return
 
 
 @app.cell(hide_code=True)

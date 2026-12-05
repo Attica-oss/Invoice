@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.0"
+__generated_with = "0.25.2"
 app = marimo.App(width="columns")
 
 with app.setup:
@@ -18,7 +18,7 @@ def _():
     xstuff_df = mo.sql(
         f"""
         FROM cross_stuffing
-        WHERE MONTH(date)  = 7 AND invoiced = 'MAERSKLINE'
+        WHERE MONTH(date)  = 10 AND invoiced = 'MAERSKLINE'
         """
     )
     return (xstuff_df,)
@@ -97,7 +97,7 @@ def _():
     _df = mo.sql(
         f"""
         FROM coa
-        WHERE vessel_client = 'MAERSKLINE'
+        WHERE vessel_client = 'MAERSKLINE' AND (date_out IS NULL OR date_out BETWEEN '2026-10-01' AND '2026-10-31')
         """
     )
     return
@@ -108,7 +108,6 @@ def _():
     _df = mo.sql(
         f"""
         FROM transfer
-        WHERE container_number IN ('MNBU0157170','MNBU3076430','MNBU4642682')
         """
     )
     return

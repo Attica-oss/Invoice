@@ -8,6 +8,7 @@ import polars.selectors as cs
 import xlsxwriter
 from xlsxwriter.worksheet import Worksheet
 
+from .sto_summary import write_sto_summary_sheet
 from .clean_table_name import clean_table_name
 from .summary_page import _apply_print_layout, write_summary_sheet
 
@@ -160,8 +161,15 @@ def export_dataframes(
             safe_name = _unique_sheet_name(sheet_name, used_sheet_names)
             worksheet = workbook.add_worksheet(safe_name)
 
-            if config.get("type") == "summary":
-                write_summary_sheet(
+            sheet_type = config.get("type", "dataframe")
+  
+            summary_writers = {
+                "summary": write_summary_sheet,
+                "sto_summary": write_sto_summary_sheet,
+            }
+            
+            if sheet_type in summary_writers:
+                summary_writers[sheet_type](
                     workbook=workbook,
                     worksheet=worksheet,
                     config=config,
