@@ -12,7 +12,7 @@ from datasets.genesis import net_list_raw
 from datasets.price import unloading_price
 from datasets.stuffing import stuffing_type
 from datasets.truck_to_cold_store import cccs_adjusted_records
-from type_casting import CURRENT_YEAR, apply_overtime_rate, iot_soc
+from type_casting import CURRENT_YEAR, add_day_name, apply_overtime_rate, iot_soc
 
 
 def _non_cccs_operations() -> pl.LazyFrame:
@@ -25,7 +25,7 @@ def _non_cccs_operations() -> pl.LazyFrame:
             ~pl.col("Container (Destination)").str.contains("CCCS"),
         )
         .select(
-            pl.col("Date").days.add_day_name(),
+            add_day_name(pl.col("Date")),
             pl.col("Date").alias("date"),
             pl.col("Vessel").str.to_uppercase().alias("vessel"),
             pl.col("startTime").alias("start_time"),
@@ -116,7 +116,9 @@ def net_list() -> pl.LazyFrame:
         )
         .with_columns(service=_service_expr())
         .drop("stuffing", "customer", "customer_ox", "stuffing_ox", "date_plugged")
-        .with_columns(service_storage=pl.col("service") + " - " + pl.col("storage_type"))
+        .with_columns(
+            service_storage=pl.col("service") + " - " + pl.col("storage_type")
+        )
         .sort("date")
         .join_asof(
             unloading_price(),

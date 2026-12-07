@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.24.0"
+__generated_with = "0.26.1"
 app = marimo.App(width="full")
 
 with app.setup:
@@ -10,7 +10,7 @@ with app.setup:
 
     import marimo as mo
     import polars as pl
-    from scan_google_sheet import scan_google_sheet
+    # from scan_google_sheet import scan_google_sheet
 
     from data import bc_items_lf
     from datasets import (
@@ -235,7 +235,7 @@ def _(report_status_df, select_report):
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
- 
+
     """)
 
 
@@ -300,12 +300,32 @@ def _(
 
 
 @app.cell
+def _(to_filter_transfer_df):
+    container_on_plug = to_filter_transfer_df.filter(
+        pl.col("exit_date").is_null()
+    )
+    container_on_plug
+
+
+@app.cell
 def _():
+    from scan_google_sheet import scan_google_sheet
+
     report_status_df = scan_google_sheet(
         url="https://docs.google.com/spreadsheets/d/1xNh4SiP_xw8Ck1baLhFazBsmMLIbOHjF4tg_M89efvI/edit?gid=1899664910#gid=1899664910",
         sheet_name="report_status",
     )
     return (report_status_df,)
+
+
+@app.cell(hide_code=True)
+def _(report_status_df):
+    _df = mo.sql(
+        f"""
+        FROM report_status_df
+        """,
+        output=False
+    )
 
 
 @app.cell(hide_code=True)
@@ -468,7 +488,7 @@ def _(end_date, full_oss_dataset, select_report, start_date):
 @app.cell(hide_code=True)
 def _(stuffing_old_df):
     _df = mo.sql(
-        """
+        f"""
         FROM stuffing_old_df
         SELECT storage_type,overtime,SUM(total_tonnage)::DECIMAL AS tonnage,SUM(invoice_value)::DECIMAL AS invoice_value
         GROUP BY ALL
@@ -497,6 +517,7 @@ def _(end_date, select_report, start_date, stuffing_dataset):
             tonnage,
             set_point,
             date_out,
+            comments,
             CASE
                 WHEN operation_type NOT LIKE '%OSS%' THEN 0
                 ELSE days_on_plug
@@ -518,7 +539,7 @@ def _(end_date, select_report, start_date, stuffing_dataset):
     )
 
 
-@app.cell(hide_code=True)
+@app.cell
 def _(end_date, select_report, start_date, stuffing_dataset):
     stuffing_df = mo.sql(
         f"""
@@ -535,7 +556,7 @@ def _(end_date, select_report, start_date, stuffing_dataset):
             monitoring_price,
             total_electricity,
             total AS total_price,
-            CASE WHEN location = 'LML' THEN '' ELSE location END  AS remarks
+            CASE WHEN "comments" <> '' THEN "comments" WHEN location IN ('LML','For Completion') THEN '' ELSE location END  AS remarks
 
         WHERE
             customer = 'MAERSKLINE' AND
@@ -562,7 +583,7 @@ def _(stuffing_df):
 @app.cell(hide_code=True)
 def _(stuffing_df):
     plugin_summary_df = mo.sql(
-        """
+        f"""
         WITH
             plugin AS (
                 FROM
@@ -652,7 +673,7 @@ def _(end_date, full_oss_dataset, select_report, start_date):
 @app.cell(hide_code=True)
 def _(net_list_df):
     summary_net_list_df = mo.sql(
-        """
+        f"""
         FROM net_list_df
         SELECT service,storage_type,overtime,SUM(total_tonnage)::DECIMAL AS total_tonnage,SUM(invoice_value)::DECIMAL AS total_price
         GROUP BY ALL
@@ -685,7 +706,7 @@ def _(end_date, select_report, shore_crane_dataset, start_date):
 @app.cell(hide_code=True)
 def _(shore_crane_df):
     summary_shore_crane_df = mo.sql(
-        """
+        f"""
         WITH
             ot_2 AS (
                 FROM
@@ -829,18 +850,10 @@ def _():
     """)
 
 
-@app.cell
-def _(to_filter_transfer_df):
-    container_on_plug = to_filter_transfer_df.filter(
-        pl.col("exit_date").is_null()
-    )
-    container_on_plug
-
-
 @app.cell(hide_code=True)
 def _(to_filter_transfer_df, transfer_dataset):
     transfer_df = mo.sql(
-        """
+        f"""
         WITH
             t AS (
                 FROM
@@ -880,7 +893,7 @@ def _(to_filter_transfer_df, transfer_dataset):
 @app.cell(hide_code=True)
 def _(transfer_df):
     summary_transfer_df = mo.sql(
-        """
+        f"""
         WITH
             main AS (
                 FROM
@@ -900,6 +913,7 @@ def _(transfer_df):
                         ELSE 'Normal Hours'
                     END AS overtime
                 GROUP BY ALL
+            HAVING driver <> 'THIRD PARTY'
             ),
             sort_order AS (
                 SELECT
@@ -955,7 +969,7 @@ def _():
 @app.cell(hide_code=True)
 def _(plugin_summary_df):
     stuffing_bc = mo.sql(
-        """
+        f"""
         WITH
             plugin AS (
                 FROM
@@ -1034,7 +1048,7 @@ def _():
 @app.cell(hide_code=True)
 def _(summary_net_list_df):
     net_list_bc = mo.sql(
-        """
+        f"""
         WITH
             service_map AS (
                 SELECT
@@ -1083,7 +1097,7 @@ def _():
 @app.cell(hide_code=True)
 def _(summary_shore_crane_df):
     shore_crane_bc = mo.sql(
-        """
+        f"""
         WITH variant_map AS (
                     SELECT * FROM (
                         VALUES
@@ -1114,7 +1128,7 @@ def _():
 @app.cell(hide_code=True)
 def _(summary_transfer_df):
     transfer_bc = mo.sql(
-        """
+        f"""
         WITH variant_map AS (
                     SELECT * FROM (
                         VALUES
@@ -1170,7 +1184,7 @@ def _(net_list_bc, shore_crane_bc, stuffing_bc, transfer_bc):
 @app.cell(hide_code=True)
 def _(combined_services_bc):
     pricing_df = mo.sql(
-        """
+        f"""
         WITH bc AS (FROM
             price_df
             SELECT 
@@ -1218,7 +1232,7 @@ def _(combined_services_bc):
 @app.cell(hide_code=True)
 def _(pricing_df):
     metrics_df = mo.sql(
-        """
+        f"""
         WITH a AS (FROM pricing_df
                 SELECT Description, Variant, "Unit Price", QTY,
                     ROUND("Unit Price" * QTY, 2) AS total_price
@@ -1241,7 +1255,7 @@ def _(bc_df, copy_button):
 @app.cell(hide_code=True)
 def _(pricing_df):
     bc_df = mo.sql(
-        """
+        f"""
         FROM pricing_df
             SELECT * EXCLUDE("Unit Price")
         WHERE QTY > 0
@@ -1253,7 +1267,7 @@ def _(pricing_df):
 @app.cell(hide_code=True)
 def _(pricing_df):
     service_breakdown_df = mo.sql(
-        """
+        f"""
         FROM pricing_df
                 SELECT
                     'STO Services' AS section,

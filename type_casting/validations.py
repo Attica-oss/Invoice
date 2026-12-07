@@ -23,6 +23,7 @@ class ShippingLine(PolarsEnum):
     MAERSK = "MAERSK"
     CMA_CGM = "CMA CGM"
     IOT = "IOT"
+    UAFL = "UAFL"
 
 
 class TransferLocation(PolarsEnum):
@@ -35,6 +36,7 @@ class TransferLocation(PolarsEnum):
     JHL = "JHL"
     LML = "LML"
     CCCS = "CCCS"
+    ZONE_14 = "ZONE 14"
 
 
 # Miscellaneous / CCCS Metrics

@@ -9,13 +9,10 @@ from functools import lru_cache
 from typing import Any
 
 import polars as pl
+from scan_google_sheet import scan_google_sheet
 
-# from data_source import expressions as exp
 from data.price import get_price
-from data_source.make_dataset import load_gsheet_data
 from data_source.sheet_ids import SALT_OPERATION_SHEET_NAME, SHORE_HANDLING_ID
-
-# from type_casting import MovementType
 from type_casting.customers import purseiner, ship_owner
 from type_casting.dates import (
     CURRENT_YEAR,
@@ -24,6 +21,7 @@ from type_casting.dates import (
     SPECIAL_DAYS,
     UPPER_BOUND,
     UPPER_BOUND_SPECIAL_DAY,
+    add_day_name,
     duration_to_hhmm,
     public_holiday,
 )
@@ -174,7 +172,7 @@ durations = pl.col("date").dt.combine(pl.col("end_time")) - pl.col("date").dt.co
 def _salt() -> pl.LazyFrame:
     SALT_PRICE = _salt_price()
     return (
-        load_gsheet_data(
+        scan_google_sheet(
             sheet_id=SHORE_HANDLING_ID, sheet_name=SALT_OPERATION_SHEET_NAME
         )
         .filter(
@@ -185,7 +183,7 @@ def _salt() -> pl.LazyFrame:
             .and_(pl.col("end_time").is_not_null())
         )
         .select(
-            pl.col("date").days.add_day_name(),
+            add_day_name(pl.col("date")),
             pl.col("date"),
             pl.col("vessel").cast(dtype=pl.Enum(purseiner)),
             pl.col("customer").str.strip_chars().cast(dtype=pl.Enum(ship_owner())),

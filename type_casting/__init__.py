@@ -16,6 +16,24 @@ load; every code path that uses ``.days.*`` imports a ``dates`` symbol
 from importlib import import_module
 from typing import Any
 
+__all__ = [
+    "CURRENT_YEAR",
+    "PLUGGED_STATUS",
+    "CastToNumbers",
+    "DayName",
+    "Days",
+    "MovementType",
+    "Numbers",
+    "PalletType",
+    "PolarsEnum",
+    "SetPoint",
+    "add_day_name",
+    "containers_enum",
+    "enum_customer",
+    "shipper",
+    "shipping_line",
+]
+
 # public name -> submodule that defines it
 _SPEC: dict[str, str] = {
     # cast_to_numbers
@@ -40,6 +58,7 @@ _SPEC: dict[str, str] = {
     "ZERO_DURATION": "dates",
     "DayName": "dates",
     "Days": "dates",
+    "add_day_name": "dates",
     "duration_to_hhmm": "dates",
     "public_holiday": "dates",
     # polars_enum

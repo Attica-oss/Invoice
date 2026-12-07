@@ -21,7 +21,7 @@ import polars as pl
 from datasets.genesis import net_list_raw
 from datasets.price import iot_cargo_price, stuffing_price
 from datasets.stuffing import iot_coa
-from type_casting import CURRENT_YEAR, apply_overtime_rate, iot_soc
+from type_casting import CURRENT_YEAR, add_day_name, apply_overtime_rate, iot_soc
 from type_casting.validations import OvertimePerc
 
 # Asian Marine Reefer shipments from this date are billed to IOT.
@@ -49,7 +49,7 @@ def iot_cargo() -> pl.LazyFrame:
         )
         .filter(_iot_cargo_rows)
         .with_columns(
-            pl.col("date").days.add_day_name(),
+            add_day_name(pl.col("date")),
             service=pl.lit("Loading to Cargo") + " - " + pl.col("storage"),
         )
         .sort("date")
@@ -95,7 +95,7 @@ def iot_stuffing() -> pl.LazyFrame:
             pl.col("Total Tonnage").alias("total_tonnage"),
         )
         .filter(pl.col("container_number").is_in(iot_soc))
-        .with_columns(pl.col("date").days.add_day_name())
+        .with_columns(add_day_name(pl.col("date")))
         .sort("date")
         .join_asof(stuffing_price(), on="date", strategy="backward")
         .drop("service")
