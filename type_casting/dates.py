@@ -18,7 +18,6 @@ from typing import Literal
 
 import polars as pl
 from dateutil.relativedelta import relativedelta
-from duckdb import dtype
 
 from .polars_enum import PolarsEnum
 
@@ -233,7 +232,7 @@ def get_monthly_range(month: MonthName) -> int:
     return Month.to_number(month)
 
 
-def get_2_months_range(month: str) -> tuple[date, date]:
+def get_2_months_range(month: MonthName) -> tuple[date, date]:
     """Include previous month"""
     start = month_range(month)[0] + relativedelta(months=-1)
     end = month_range(month)[1]

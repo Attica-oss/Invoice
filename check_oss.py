@@ -4,11 +4,10 @@ __generated_with = "0.25.2"
 app = marimo.App(width="columns")
 
 with app.setup:
-    import polars as pl
-
-    from datasets import net_list,coa
 
     import marimo as mo
+
+    from datasets import coa, net_list
 
 
 @app.cell
@@ -153,7 +152,6 @@ def _(end_date, select_report, start_date):
 
 
     mo.vstack([select_report,start_date,end_date])
-    return
 
 
 @app.cell(hide_code=True)
@@ -167,7 +165,6 @@ def _(nl, select_report):
         ORDER BY date
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -181,7 +178,6 @@ def _(nl, select_report):
         ORDER BY date
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -196,7 +192,6 @@ def _(nl, select_report):
         ORDER BY date
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -212,17 +207,15 @@ def _(end_date, nl, select_report, start_date):
         AND service LIKE '%OSS%'
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
 def _(electricity):
     _df = mo.sql(
-        f"""
+        """
         FROM electricity
         """
     )
-    return
 
 
 @app.cell

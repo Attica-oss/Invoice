@@ -10,10 +10,11 @@ from functools import lru_cache
 from typing import Any
 
 import polars as pl
+from scan_google_sheet import scan_google_sheet
 
 from data.price import get_price
 from data_source.excel_file_path import ExcelFiles
-from data_source.make_dataset import is_windows, load_gsheet_data
+from data_source.make_dataset import is_windows
 from data_source.sheet_ids import OPS_SHEET_ID, RAW_DATA_SHEET_NAME
 from type_casting.dates import CURRENT_YEAR, SPECIAL_DAYS, DayName, public_holiday
 from type_casting.validations import FISH_STORAGE, OvertimePerc
@@ -76,7 +77,7 @@ def _berth() -> pl.LazyFrame:
 @lru_cache(maxsize=1)
 def _ops() -> pl.LazyFrame:
     return (
-        load_gsheet_data(sheet_id=OPS_SHEET_ID, sheet_name=RAW_DATA_SHEET_NAME)
+        scan_google_sheet(sheet_id=OPS_SHEET_ID, sheet_name=RAW_DATA_SHEET_NAME)
         .filter(pl.col("Date").dt.year().eq(CURRENT_YEAR))
         .select(
             pl.col("Day"),
@@ -372,7 +373,7 @@ def _additional() -> pl.LazyFrame:
             pl.col("End Time").alias("end_time"),
             pl.col("Num of Stevedores")
             .str.replace("To check", "0")
-             .str.replace("Error", "0")
+            .str.replace("Error", "0")
             .cast(pl.Int32)
             .alias("number_of_stevedores"),
         )

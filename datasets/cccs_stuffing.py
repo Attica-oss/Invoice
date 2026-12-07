@@ -64,11 +64,11 @@ def cccs_stuffing() -> pl.LazyFrame:
         .otherwise(unit_price * normal_multiplier)
     )
 
-    overtime_unit_price = (
-        pl.when(pl.col("overtime_tonnage") > 0)
-        .then(unit_price * overtime_multiplier)
-        .otherwise(None)
-    )
+    # overtime_unit_price = (
+    #     pl.when(pl.col("overtime_tonnage") > 0)
+    #     .then(unit_price * overtime_multiplier)
+    #     .otherwise(None)
+    # )
 
     total_price = pl.col("unit_price") * (
         normal_tonnage * normal_multiplier

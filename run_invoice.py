@@ -14,7 +14,6 @@ def _():
 @app.cell
 def _(main):
     main.main()
-    return
 
 
 @app.cell

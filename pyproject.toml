@@ -37,8 +37,7 @@ dev = [
 ]
 
 [tool.ruff]
-# Generated marimo notebooks are not hand-maintained; linting them is noise
-# (useless-expression, unused-locals, naive datetime, ...).
+force-exclude = true
 extend-exclude = ["notebooks", "**/__marimo__/**"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -49,6 +48,12 @@ extend-exclude = ["notebooks", "**/__marimo__/**"]
 "dataframe/shore_handling.py" = ["PLE0604"]    # __all__ = [*_EXPORTS, ...]; dict-unpack is str-only, ruff can't prove it
 "dataframe/stuffing.py" = ["PLE0604"]          # same __all__ = [*_EXPORTS, ...] pattern
 "datasets/__init__.py" = ["RUF022"]            # __all__ not alphabetically sorted
+"notebooks/**/*.py" = [
+    "F401",  # Unused imports
+    "F811",  # Redefinition of unused names
+    "F841",  # Unused variables
+    "E402",  # Import placement
+]
 
 [tool.ty.src]
 # Notebooks are marimo-generated; tests carry deliberate negative cases

@@ -9,11 +9,13 @@ from functools import lru_cache
 from typing import Any
 
 import polars as pl
+from scan_google_sheet import scan_google_sheet
 
 import dataframe.stuffing as _stuffing
 from data.price import get_price
 from data_source.all_dataframe import miscellaneous
-from data_source.make_dataset import load_gsheet_data
+
+# from data_source.make_dataset import load_gsheet_data
 from data_source.sheet_ids import (
     NET_LIST_SHEET_NAME,
     # MISC_SHEET_ID,
@@ -24,11 +26,7 @@ from data_source.sheet_ids import (
 )
 from type_casting.containers import iot_soc
 from type_casting.customers import cargo
-from type_casting.dates import (
-    CURRENT_YEAR,
-    SPECIAL_DAYS,
-    public_holiday,
-)
+from type_casting.dates import CURRENT_YEAR, SPECIAL_DAYS, add_day_name, public_holiday
 from type_casting.validations import (
     # FISH_STORAGE,
     # MOVEMENT_TYPE,
@@ -128,7 +126,9 @@ def _stuffing_type() -> pl.LazyFrame:
         .agg(pl.col("time_plugged").max())
         .drop("time_plugged")
         .select(pl.all().exclude("operation_type"))
-        .unique(subset=["vessel_client", "container_number", "date_plugged"], keep="last")
+        .unique(
+            subset=["vessel_client", "container_number", "date_plugged"], keep="last"
+        )
         .sort(by="date_plugged")
     )
 
@@ -175,21 +175,23 @@ def _cccs_record() -> pl.LazyFrame:
 def _cccs_adjusted_records() -> pl.LazyFrame:
     return (
         (
-            load_gsheet_data(sheet_id=OPS_SHEET_ID, sheet_name=RAW_DATA_SHEET_NAME)
+            scan_google_sheet(sheet_id=OPS_SHEET_ID, sheet_name=RAW_DATA_SHEET_NAME)
             .filter(
                 pl.col("Container (Destination)")
                 .str.contains("CCCS")
                 .and_(pl.col("Date").dt.year().eq(CURRENT_YEAR))
             )
             .select(
-                pl.col("Date").days.add_day_name(),  # type: ignore[attr-defined]
+                add_day_name(pl.col("Date")),
                 pl.col("Date").alias("date"),
                 pl.col("Time"),
                 pl.col("overtime"),
                 pl.col("Storage").alias("storage_type"),
                 pl.col("Vessel").str.to_uppercase().alias("vessel"),
                 (
-                    pl.col("Scale Reading(-Fish Net) (Cal)").str.replace(",", "").cast(pl.Int64)
+                    pl.col("Scale Reading(-Fish Net) (Cal)")
+                    .str.replace(",", "")
+                    .cast(pl.Int64)
                     * 0.001  # Convert to Tons from Kilos
                 )
                 .round(3)
@@ -227,14 +229,18 @@ def _cccs_adjusted_records() -> pl.LazyFrame:
             on=["date", "destination", "vessel", "storage_type"],
             how="left",
         )
-        .with_columns(normal_tonnage=pl.col("total_tonnage_right") - pl.col("overtime_tonnage"))
+        .with_columns(
+            normal_tonnage=pl.col("total_tonnage_right") - pl.col("overtime_tonnage")
+        )
         .with_columns(
             perc_diff=pl.when(pl.col("tonnage_select") == "normal")
             .then(pl.col("normal_tonnage") / pl.col("tons"))
             .otherwise(pl.col("overtime_tonnage") / pl.col("tons"))
         )
         .with_columns(adjusted_tonnage=pl.col("total_tonnage") * pl.col("perc_diff"))
-        .group_by(["day_name", "date", "overtime", "vessel", "destination", "storage_type"])
+        .group_by(
+            ["day_name", "date", "overtime", "vessel", "destination", "storage_type"]
+        )
         .agg(
             start_time=pl.col("Time").min().dt.time(),
             end_time=pl.col("Time").max().dt.time(),
@@ -267,11 +273,11 @@ def _netList() -> pl.LazyFrame:
     return (
         pl.concat(
             [
-                load_gsheet_data(sheet_id=OPS_SHEET_ID, sheet_name=NET_LIST_SHEET_NAME)
+                scan_google_sheet(sheet_id=OPS_SHEET_ID, sheet_name=NET_LIST_SHEET_NAME)
                 .filter(pl.col("Date").dt.year().eq(CURRENT_YEAR))
                 .filter(~pl.col("Container (Destination)").str.contains("CCCS"))
                 .select(
-                    pl.col("Date").days.add_day_name(),  # type: ignore[attr-defined]
+                    add_day_name(pl.col("Date")),
                     pl.col("Date").alias("date"),
                     pl.col("Vessel").str.to_uppercase().alias("vessel"),
                     pl.col("startTime").alias("start_time"),
@@ -309,7 +315,9 @@ def _netList() -> pl.LazyFrame:
                 pl.col("stuffing_ox")
                 .eq(pl.lit("Basic OSS"))
                 .and_(
-                    pl.col("vessel_client").is_in(["OCEAN BASKET", "AMIRANTE", "ISLAND CATCH"])
+                    pl.col("vessel_client").is_in(
+                        ["OCEAN BASKET", "AMIRANTE", "ISLAND CATCH"]
+                    )
                 )
             )
             .then(pl.col("stuffing_ox"))
@@ -388,7 +396,7 @@ def _netList() -> pl.LazyFrame:
         .with_columns(
             invoice_value=(
                 pl.col("unit_price").round(3) * pl.col("total_tonnage").round(3)
-            ).cast(pl.Decimal(scale=3),strict=False)
+            ).cast(pl.Decimal(scale=3), strict=False)
         )
         .select(
             pl.col("day_name"),
@@ -427,7 +435,9 @@ def _oss() -> pl.LazyFrame:
             .then(pl.lit("Container Stuffing") + " - " + pl.col("storage_type"))
             .otherwise(pl.lit("Stuffing"))
         )
-        .join_asof(OSS_STUFFING_PRICE.lazy(), by="service", on="date", strategy="backward")
+        .join_asof(
+            OSS_STUFFING_PRICE.lazy(), by="service", on="date", strategy="backward"
+        )
         .select(pl.all().exclude(["service"]))
         .with_columns(
             Price=pl.when(pl.col("overtime") == Overtime.overtime_200_text)
@@ -436,7 +446,9 @@ def _oss() -> pl.LazyFrame:
             .then(pl.col("unit_price") * OvertimePerc.overtime_150)
             .otherwise(pl.col("unit_price"))
         )
-        .with_columns(invoice_value=(pl.col("unit_price") * pl.col("total_tonnage")).round(3))
+        .with_columns(
+            invoice_value=(pl.col("unit_price") * pl.col("total_tonnage")).round(3)
+        )
         .select(pl.all().exclude("remarks"))
     )
 
@@ -482,7 +494,7 @@ def _iot_cargo() -> pl.LazyFrame:
     IOT_CARGO_PRICE = _prices()["iot_cargo"]
     return (
         (
-            load_gsheet_data(OPS_SHEET_ID, NET_LIST_SHEET_NAME)
+            scan_google_sheet(sheet_id=OPS_SHEET_ID, sheet_name=NET_LIST_SHEET_NAME)
             .select(
                 pl.col("Date").alias("date"),
                 pl.col("Vessel").str.to_uppercase().alias("vessel"),
@@ -511,11 +523,23 @@ def _iot_cargo() -> pl.LazyFrame:
         .drop("service")
         .with_columns(
             total_price=pl.when(pl.col("overtime") == "normal hours")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.normal_hour)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.normal_hour
+            )
             .when(pl.col("overtime") == "overtime 150%")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.overtime_150)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.overtime_150
+            )
             .when(pl.col("overtime") == "overtime 200%")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.overtime_200)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.overtime_200
+            )
             .otherwise(0)
         )
         .select(
@@ -539,7 +563,7 @@ def _iot_cargo() -> pl.LazyFrame:
 def _iot_stuffing() -> pl.LazyFrame:
     STUFFING_PRICE = _prices()["stuffing"]
     return (
-        load_gsheet_data(OPS_SHEET_ID, NET_LIST_SHEET_NAME)
+        scan_google_sheet(sheet_id=OPS_SHEET_ID, sheet_name=NET_LIST_SHEET_NAME)
         .filter(pl.col("Date").dt.year().eq(CURRENT_YEAR))
         .select(
             pl.col("Date").alias("date"),
@@ -568,11 +592,23 @@ def _iot_stuffing() -> pl.LazyFrame:
         .select(pl.all().exclude(["service"]))
         .with_columns(
             total_price=pl.when(pl.col("overtime") == "normal hours")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.normal_hour)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.normal_hour
+            )
             .when(pl.col("overtime") == "overtime 150%")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.overtime_150)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.overtime_150
+            )
             .when(pl.col("overtime") == "overtime 200%")
-            .then(pl.col("total_tonnage") * pl.col("unit_price") * OvertimePerc.overtime_200)
+            .then(
+                pl.col("total_tonnage")
+                * pl.col("unit_price")
+                * OvertimePerc.overtime_200
+            )
             .otherwise(0)
         )
         .select(

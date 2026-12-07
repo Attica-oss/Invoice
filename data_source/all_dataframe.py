@@ -1,8 +1,9 @@
 """All the dataframe call and clean up"""
 
 import polars as pl
+from scan_google_sheet import scan_google_sheet
 
-from data_source.make_dataset import load_gsheet_data
+# from data_source.make_dataset import load_gsheet_data
 from data_source.sheet_ids import (
     ALL_CCCS_DATA_SHEET_NAME,
     CCCS_STUFFING_SHEET_NAME,
@@ -11,7 +12,7 @@ from data_source.sheet_ids import (
     MISC_SHEET_ID,
 )
 from type_casting.containers import containers_enum
-from type_casting.dates import CURRENT_YEAR, DayName
+from type_casting.dates import CURRENT_YEAR, DayName, add_day_name
 
 
 def _to_f64(column: str) -> pl.Expr:
@@ -30,7 +31,7 @@ def _to_f64(column: str) -> pl.Expr:
 def miscellaneous() -> pl.LazyFrame:
     """Miscellaneous main sheet"""
     return (
-        load_gsheet_data(sheet_id=MISC_SHEET_ID, sheet_name=ALL_CCCS_DATA_SHEET_NAME)
+        scan_google_sheet(sheet_id=MISC_SHEET_ID, sheet_name=ALL_CCCS_DATA_SHEET_NAME)
         .filter(pl.col("date").dt.year().eq(CURRENT_YEAR))
         .select(
             pl.col("day_name").cast(dtype=DayName.enum_dtype()),
@@ -58,7 +59,7 @@ def miscellaneous() -> pl.LazyFrame:
 def _cross_stuffing() -> pl.LazyFrame:
     """Cross stuffing sheet"""
     return (
-        load_gsheet_data(MISC_SHEET_ID, CROSS_STUFFING_SHEET_NAME)
+        scan_google_sheet(MISC_SHEET_ID, CROSS_STUFFING_SHEET_NAME)
         .with_columns(storage_type=pl.lit("Dry", dtype=pl.Utf8))
         .filter(pl.col("date").dt.year().eq(CURRENT_YEAR))
         .select(
@@ -82,14 +83,14 @@ def _cross_stuffing() -> pl.LazyFrame:
 def by_catch_transfer() -> pl.LazyFrame:
     """by catch transfer sheet"""
     return (
-        load_gsheet_data(sheet_id=MISC_SHEET_ID, sheet_name=IPHS_TRUCK_SHEET_NAME)
+        scan_google_sheet(sheet_id=MISC_SHEET_ID, sheet_name=IPHS_TRUCK_SHEET_NAME)
         .filter(
             pl.col("date")
             .dt.year()
             .eq(CURRENT_YEAR)
             .and_(pl.col("operation_type").eq("Transfer of By-catch"))
         )
-        .with_columns(day_name=pl.col("date").days.add_day_name())
+        .with_columns(add_day_name(pl.col("date")))
         .select(
             pl.col("day_name").cast(dtype=DayName.enum_dtype()),
             pl.col("date"),
@@ -107,11 +108,11 @@ def by_catch_transfer() -> pl.LazyFrame:
 def cccs_container_stuffing() -> pl.LazyFrame:
     """CCCS container stuffing dataframe clean up"""
     return (
-        load_gsheet_data(MISC_SHEET_ID, CCCS_STUFFING_SHEET_NAME)
+        scan_google_sheet(MISC_SHEET_ID, CCCS_STUFFING_SHEET_NAME)
         .filter(pl.col("date").dt.year().eq(CURRENT_YEAR))
         .with_columns(storage_type=pl.lit("Dry", dtype=pl.Utf8))
         .select(
-            pl.col("date").days.add_day_name(),
+            add_day_name(pl.col("date")),
             pl.col("date"),
             pl.col("container_number").cast(dtype=containers_enum),
             pl.col("customer"),
@@ -127,14 +128,14 @@ def cccs_container_stuffing() -> pl.LazyFrame:
 def via_skiff_transfer() -> pl.LazyFrame:
     """Via skiff transfer sheet"""
     return (
-        load_gsheet_data(MISC_SHEET_ID, IPHS_TRUCK_SHEET_NAME)
+        scan_google_sheet(MISC_SHEET_ID, IPHS_TRUCK_SHEET_NAME)
         .filter(
             pl.col("date")
             .dt.year()
             .eq(CURRENT_YEAR)
             .and_(pl.col("operation_type").eq("Truck to CCCS via Skiff"))
         )
-        .with_columns(day_name=pl.col("date").days.add_day_name())
+        .with_columns(add_day_name(pl.col("date")))
         .select(
             pl.col("day_name").cast(dtype=DayName.enum_dtype()),
             pl.col("date"),

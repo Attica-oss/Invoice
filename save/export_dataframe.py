@@ -8,8 +8,8 @@ import polars.selectors as cs
 import xlsxwriter
 from xlsxwriter.worksheet import Worksheet
 
-from .sto_summary import write_sto_summary_sheet
 from .clean_table_name import clean_table_name
+from .sto_summary import write_sto_summary_sheet
 from .summary_page import _apply_print_layout, write_summary_sheet
 
 DATAFRAME_SHEET_DEFAULTS = {
@@ -57,9 +57,14 @@ def _autofit_columns(
     """Size each column to its longest value, capped at max_width."""
 
     for column_index, column_name in enumerate(df.columns):
-        longest_value = df[column_name].cast(pl.String).fill_null("").str.len_chars().max()
+        longest_value = (
+            df[column_name].cast(pl.String).fill_null("").str.len_chars().max()
+        )
 
-        width = max(len(column_name), cast(int, longest_value) if longest_value is not None else 0)
+        width = max(
+            len(column_name),
+            cast(int, longest_value) if longest_value is not None else 0,
+        )
 
         worksheet.set_column(
             column_index,
@@ -162,12 +167,12 @@ def export_dataframes(
             worksheet = workbook.add_worksheet(safe_name)
 
             sheet_type = config.get("type", "dataframe")
-  
+
             summary_writers = {
                 "summary": write_summary_sheet,
                 "sto_summary": write_sto_summary_sheet,
             }
-            
+
             if sheet_type in summary_writers:
                 summary_writers[sheet_type](
                     workbook=workbook,

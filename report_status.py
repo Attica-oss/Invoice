@@ -7,12 +7,11 @@ with app.setup:
 
     from datetime import datetime
 
-    import polars as pl
     import marimo as mo
 
+    from dataframe.operations import _berth as berth
     from datasets.container_ops_activity import coa
     from datasets.net_list import net_list
-    from dataframe.operations import _berth as berth
 
 
 @app.cell
@@ -26,11 +25,10 @@ def _():
 @app.cell
 def _(berth_dues):
     _df = mo.sql(
-        f"""
+        """
         FROM berth_dues
         """
     )
-    return
 
 
 @app.cell
@@ -73,7 +71,6 @@ def _(end_date, net, start_date, vessel_selection):
         ORDER BY started
         """
     )
-    return
 
 
 @app.cell(hide_code=True)
@@ -81,7 +78,6 @@ def _():
     mo.md(r"""
     ## Container Stuffing
     """)
-    return
 
 
 @app.cell(hide_code=True)
@@ -103,7 +99,6 @@ def _(container_stuffing, end_date, start_date, vessel_selection):
         GROUP BY ALL
         """
     )
-    return
 
 
 @app.cell
@@ -116,7 +111,6 @@ def _():
     mo.md(r"""
     ## Berth Dues
     """)
-    return
 
 
 @app.cell
@@ -133,7 +127,6 @@ def _(berth_dues, end_date, start_date, vessel_selection):
         WHERE "VESSEL NAME" = '{vessel_selection.value}' AND "DATE IN" BETWEEN '{start_date}' AND '{end_date}'
         """
     )
-    return
 
 
 @app.cell

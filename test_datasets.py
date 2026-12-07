@@ -1,3 +1,6 @@
+
+# ruff: noqa
+
 import marimo
 
 __generated_with = "0.26.1"

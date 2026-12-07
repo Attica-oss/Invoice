@@ -1,11 +1,14 @@
-"""Save dataframes to CSV files"""
+"""Export registered datasets to CSV files concurrently."""
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
+from uuid import uuid4
 
 import polars as pl
 
@@ -25,7 +28,30 @@ from all_dataframes.all_dataframes import (
 from app.logger import logger
 from data_source.make_dataset import is_windows
 
-df_dict = {
+# ==========================================================
+# CONFIGURATION
+# ==========================================================
+
+OUTPUT_DIR = Path.home() / "Invoice" / "csv"
+
+MAX_WORKERS = min(4, os.cpu_count() or 4)
+
+WINDOWS_ONLY_REASON = "Excel-backed source unavailable on this OS (Windows-only)"
+
+
+# ==========================================================
+# TYPE DEFINITIONS
+# ==========================================================
+
+type FrameSource = pl.LazyFrame | Callable[[], pl.LazyFrame]
+type Frame = Mapping[str, FrameSource]
+
+
+# ==========================================================
+# DATASET REGISTRY
+# ==========================================================
+
+df_dict: dict[str, Frame] = {
     "emr": emr_dataframes,
     "invoice": invoice_dataframes,
     "washing": washing_dataframe,
@@ -38,143 +64,324 @@ df_dict = {
     "miscellaneous": miscellaneous_dataframes,
 }
 
-# Save Location
-OUTPUT_DIR = Path.home() / "Invoice" / "csv"
+
+# ==========================================================
+# RESULT MODELS
+# ==========================================================
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class SaveResult:
-    """Data class to represent the result of a save operation"""
+    """Result of an individual dataset export."""
 
     name: str
     path: Path
+    duration: float = 0.0
     error: Exception | None = None
     skip_reason: str | None = None
 
+    @property
+    def success(self) -> bool:
+        return self.error is None and self.skip_reason is None
 
-# CSV writes are I/O-bound (Google Sheet fetch + parse in scan-google-sheet
-# release the GIL, so does the Polars collect), so a thread pool gives a
-# near-linear speed-up over saving one frame at a time.
-_MAX_WORKERS = min(8, (os.cpu_count() or 4) * 2)
+    @property
+    def skipped(self) -> bool:
+        return self.skip_reason is not None
 
-_WINDOWS_ONLY_EMPTY_SCHEMA = "Excel-backed source, unavailable on this OS (Windows-only)"
+    @property
+    def failed(self) -> bool:
+        return self.error is not None
+
+
+@dataclass(frozen=True, slots=True)
+class SaveSummary:
+    """Summary of a batch export."""
+
+    category: str
+    results: tuple[SaveResult, ...]
+    duration: float
+
+    @property
+    def successes(self) -> list[SaveResult]:
+        return [result for result in self.results if result.success]
+
+    @property
+    def failures(self) -> list[SaveResult]:
+        return [result for result in self.results if result.failed]
+
+    @property
+    def skipped(self) -> list[SaveResult]:
+        return [result for result in self.results if result.skipped]
+
+    @property
+    def total(self) -> int:
+        return len(self.results)
+
+
+# ==========================================================
+# HELPER FUNCTIONS
+# ==========================================================
+
+
+def resolve_frame(source: FrameSource) -> pl.LazyFrame:
+    """Resolve a LazyFrame or a callable returning a LazyFrame."""
+
+    frame = source() if callable(source) else source
+
+    if not isinstance(frame, pl.LazyFrame):
+        msg = f"Expected Polars LazyFrame, received {type(frame).__name__}"
+        raise TypeError(msg)
+
+    return frame
+
+
+def get_all_frames() -> dict[str, FrameSource]:
+    """Combine all categories and prevent duplicate dataset names."""
+
+    frames: dict[str, FrameSource] = {}
+    owners: dict[str, str] = {}
+
+    for category, datasets in df_dict.items():
+        for name, source in datasets.items():
+            if name in frames:
+                msg = (
+                    f"Duplicate dataset '{name}' found in "
+                    f"'{owners[name]}' and '{category}'"
+                )
+                raise ValueError(msg)
+
+            frames[name] = source
+            owners[name] = category
+
+    return frames
+
+
+# ==========================================================
+# INDIVIDUAL CSV EXPORT
+# ==========================================================
 
 
 def save_to_csv(
-    name: str, lf: pl.LazyFrame, output_dir: Path = OUTPUT_DIR
+    name: str,
+    source: FrameSource,
+    output_dir: Path = OUTPUT_DIR,
 ) -> SaveResult:
-    """Save a LazyFrame to CSV and return a result object."""
-    output_dir.mkdir(parents=True, exist_ok=True)
+    """Export a dataset using atomic file replacement."""
+
+    started = perf_counter()
     path = output_dir / f"{name}.csv"
 
-    # dataframe.operations's Excel readers return an empty, zero-column
-    # LazyFrame on non-Windows -- for the names known to depend on them,
-    # skip here instead of letting a downstream select() on a missing
-    # column surface as a generic write failure.
+    temp_path = output_dir / f".{name}.{uuid4().hex}.tmp.csv"
+
+    # Skip Windows-only datasets before resolving the source.
     if name in EXCEL_BACKED_NAMES and not is_windows():
-        logger.info("Skipped %s: %s", name, _WINDOWS_ONLY_EMPTY_SCHEMA)
-        return SaveResult(name=name, path=path, skip_reason=_WINDOWS_ONLY_EMPTY_SCHEMA)
+        logger.info(
+            "Skipped %s: %s",
+            name,
+            WINDOWS_ONLY_REASON,
+        )
+
+        return SaveResult(
+            name=name,
+            path=path,
+            skip_reason=WINDOWS_ONLY_REASON,
+        )
 
     try:
-        # Prefer streaming write if available
-        if hasattr(lf, "sink_csv"):
-            lf.sink_csv(path)  # Polars streaming write
-        else:
-            lf.collect(engine="streaming").write_csv(path)
+        output_dir.mkdir(parents=True, exist_ok=True)
 
-        logger.info("Wrote %s -> %s", name, path)
-        return SaveResult(name=name, path=path)
+        lf = resolve_frame(source)
 
-    except Exception as e:  # noqa: BLE001 - one bad frame must not abort the batch
-        logger.exception("Failed writing %s -> %s", name, path)
-        return SaveResult(name=name, path=path, error=e)
+        # Stream the dataset into a temporary file.
+        lf.sink_csv(temp_path)
+
+        # Replace the existing CSV only after a successful export.
+        temp_path.replace(path)
+
+        duration = perf_counter() - started
+
+        logger.info(
+            "Wrote %s -> %s (%.2fs)",
+            name,
+            path,
+            duration,
+        )
+
+        return SaveResult(
+            name=name,
+            path=path,
+            duration=duration,
+        )
+
+    except Exception as exc:  # noqa: BLE001
+        logger.exception(
+            "Failed writing %s -> %s",
+            name,
+            path,
+        )
+
+        return SaveResult(
+            name=name,
+            path=path,
+            duration=perf_counter() - started,
+            error=exc,
+        )
+
+    finally:
+        # Remove incomplete temporary files.
+        try:
+            temp_path.unlink(missing_ok=True)
+
+        except OSError:
+            logger.warning(
+                "Unable to remove temporary file: %s",
+                temp_path,
+            )
+
+
+# ==========================================================
+# CONCURRENT EXPORT
+# ==========================================================
 
 
 def _save_many(
-    frames: dict[str, pl.LazyFrame],
-) -> tuple[list[str], list[tuple[str, Exception]], list[tuple[str, str]]]:
-    """Write every frame concurrently; collect successes, failures, and skips."""
-    successes: list[str] = []
-    failures: list[tuple[str, Exception]] = []
-    skipped: list[tuple[str, str]] = []
+    frames: Frame,
+    *,
+    output_dir: Path = OUTPUT_DIR,
+    max_workers: int = MAX_WORKERS,
+) -> tuple[SaveResult, ...]:
+    """Export multiple datasets concurrently."""
 
-    with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
+    if max_workers < 1:
+        msg = "max_workers must be greater than zero"
+        raise ValueError(msg)
+
+    if not frames:
+        return ()
+
+    results: list[SaveResult] = []
+
+    with ThreadPoolExecutor(
+        max_workers=min(max_workers, len(frames)),
+        thread_name_prefix="csv-export",
+    ) as pool:
         futures = {
-            pool.submit(save_to_csv, name, lf): name for name, lf in frames.items()
+            pool.submit(
+                save_to_csv,
+                name,
+                source,
+                output_dir,
+            ): name
+            for name, source in frames.items()
         }
+
         for future in as_completed(futures):
-            result = future.result()
-            if result.skip_reason:
-                skipped.append((result.name, result.skip_reason))
-            elif result.error:
-                failures.append((result.name, result.error))
-            else:
-                successes.append(result.name)
+            name = futures[future]
 
-    return successes, failures, skipped
+            try:
+                result = future.result()
+
+            except Exception as exc:  # noqa: BLE001
+                logger.exception(
+                    "Unexpected worker failure: %s",
+                    name,
+                )
+
+                result = SaveResult(
+                    name=name,
+                    path=output_dir / f"{name}.csv",
+                    error=exc,
+                )
+
+            results.append(result)
+
+    return tuple(sorted(results, key=lambda result: result.name))
 
 
-def _save_category(
-    category_name: str, category_dfs: dict[str, pl.LazyFrame]
-) -> tuple[list[str], list[tuple[str, Exception]], list[tuple[str, str]]]:
-    logger.info("Processing category: %s", category_name)
-    return _save_many(category_dfs)
+# ==========================================================
+# REPORTING
+# ==========================================================
 
 
-def save_df_to_csv(category: str | None) -> None:
-    """
-    Save dataframes by category name or 'all'.
-    """
-    if category == "all":
-        # One pool across every category so all sheet fetches overlap
-        # instead of running category by category.
-        every_frame = {
-            name: lf for cat_dfs in df_dict.values() for name, lf in cat_dfs.items()
-        }
-        all_successes, all_failures, all_skipped = _save_many(every_frame)
-
-        logger.info(
-            "Save completed. Success: %d, Failed: %d, Skipped: %d",
-            len(all_successes),
-            len(all_failures),
-            len(all_skipped),
-        )
-        if all_skipped:
-            logger.info(
-                "Skipped (expected): %s",
-                ", ".join(f"{name}: {reason}" for name, reason in all_skipped),
-            )
-        if all_failures:
-            logger.error(
-                "Failed: %s",
-                ", ".join(f"{name}: {err!s}" for name, err in all_failures),
-            )
-        return
-
-    if not category or category not in df_dict:
-        logger.error(
-            "Invalid dataframe option: %s. Options: %s",
-            category,
-            list(df_dict.keys()) + ["all"],
-        )
-        return
-
-    successes, failures, skipped = _save_category(category, df_dict[category])
+def log_summary(summary: SaveSummary) -> None:
+    """Log the results of a batch export."""
 
     logger.info(
-        "Save completed for %s. Success: %d, Failed: %d, Skipped: %d",
-        category,
-        len(successes),
-        len(failures),
-        len(skipped),
+        "Export completed for '%s' | "
+        "Total: %d | Success: %d | Failed: %d | "
+        "Skipped: %d | Duration: %.2fs",
+        summary.category,
+        summary.total,
+        len(summary.successes),
+        len(summary.failures),
+        len(summary.skipped),
+        summary.duration,
     )
-    if skipped:
+
+    for result in summary.skipped:
         logger.info(
-            "Skipped (expected): %s",
-            ", ".join(f"{name}: {reason}" for name, reason in skipped),
+            "Skipped: %s | %s",
+            result.name,
+            result.skip_reason,
         )
-    if failures:
+
+    for result in summary.failures:
         logger.error(
-            "Failed: %s",
-            ", ".join(f"{name}: {err!s}" for name, err in failures),
+            "Failed: %s | %s",
+            result.name,
+            result.error,
         )
+
+
+# ==========================================================
+# PUBLIC INTERFACE
+# ==========================================================
+
+
+def save_df_to_csv(
+    category: str | None = "all",
+    *,
+    output_dir: Path = OUTPUT_DIR,
+    max_workers: int = MAX_WORKERS,
+) -> SaveSummary | None:
+    """Export datasets belonging to a category or all categories."""
+
+    started = perf_counter()
+
+    category = (category or "").strip().lower()
+
+    if category == "all":
+        frames = get_all_frames()
+
+    elif category in df_dict:
+        frames = df_dict[category]
+
+    else:
+        logger.error(
+            "Invalid dataframe option: %s. Available options: %s",
+            category,
+            ", ".join([*df_dict, "all"]),
+        )
+        return None
+
+    logger.info(
+        "Processing category '%s' (%d datasets)",
+        category,
+        len(frames),
+    )
+
+    results = _save_many(
+        frames,
+        output_dir=output_dir,
+        max_workers=max_workers,
+    )
+
+    summary = SaveSummary(
+        category=category,
+        results=results,
+        duration=perf_counter() - started,
+    )
+
+    log_summary(summary)
+
+    return summary

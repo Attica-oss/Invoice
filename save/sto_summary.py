@@ -1,5 +1,5 @@
 """Compact STO cover, shared by Excel, PDF and Marimo."""
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from html import escape
 
@@ -18,7 +18,7 @@ def invoice_total(config):
     amounts = [Decimal(str(r['total'])) for r in records(config['service_df'])]
     if any(not x.is_finite() for x in amounts):
         raise ValueError('Invalid invoice total')
-    return sum(amounts, Decimal('0'))
+    return sum(amounts, Decimal(0))
 
 
 def short_date(v):

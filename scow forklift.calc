@@ -1,6 +1,0 @@
-let data = load("csv/scow_transfer.csv")
-  data |>filter([status] == "Empty" and ([date]::MONTH == 7))
-    |> summarize("total scows",sum([num_of_scows]))
-
-
-78 * $6 * 150%

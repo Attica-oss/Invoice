@@ -19,11 +19,9 @@ import platform
 from functools import cache
 
 import polars as pl
-
-from data_source.config import TIMEOUT as _TIMEOUT
 from scan_google_sheet import scan_google_sheet as _scan_google_sheet
 
-
+from data_source.config import TIMEOUT as _TIMEOUT
 from data_source.excel_file_path import ExcelFiles
 
 logger = logging.getLogger(__name__)
