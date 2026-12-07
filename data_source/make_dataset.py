@@ -1,57 +1,118 @@
-"""Make the dataset (LazyFrame) from a google sheet id and sheet names.
-
-Every Google Sheet read in the codebase goes through this module -- either
-:func:`load_gsheet_data` (positional, the long-standing API) or
-:func:`load_sheet` (keyword form, also a drop-in for ``scan_google_sheet``).
-Results are memoised per process on ``(sheet_id, sheet_name, url, query,
-parse_dates)`` so a given tab is fetched over the network at most once per
-run, no matter how many pipelines ask for it.
-
-``scan_google_sheet`` 0.3.0 downloads and parses the whole sheet once, up
-front, then replays it from memory -- so caching the returned ``LazyFrame``
-deduplicates both the HTTP round-trip and the CSV parse.
-"""
+"""Load Google Sheets and Excel sources as Polars LazyFrames."""
 
 from __future__ import annotations
 
 import logging
 import platform
-from functools import cache
+from concurrent.futures import Future
+from dataclasses import dataclass
+from threading import Lock
+from time import perf_counter
 
 import polars as pl
 from scan_google_sheet import scan_google_sheet as _scan_google_sheet
 
-from data_source.config import TIMEOUT as _TIMEOUT
 from data_source.excel_file_path import ExcelFiles
+
+_TIMEOUT = 300
+
 
 logger = logging.getLogger(__name__)
 
 
-def is_windows() -> bool:
-    """True when running on Windows, the only OS where the Dropbox-synced
-    Excel files and mapped network drives this codebase reads from are
-    actually present."""
-    return platform.system() == "Windows"
+# ==========================================================
+# REQUEST MODEL
+# ==========================================================
 
 
-@cache
-def _scan_cached(
-    sheet_id: str | None,
-    sheet_name: str,
-    url: str | None,
-    query: str | None,
-    parse_dates: bool,
-    timeout: int | None = _TIMEOUT,
-) -> pl.LazyFrame:
-    """One network fetch per distinct argument tuple."""
-    return _scan_google_sheet(
-        sheet_name,
-        sheet_id=sheet_id,
-        url=url,
-        query=query,
-        parse_dates=parse_dates,
-        timeout=timeout,
+@dataclass(frozen=True, slots=True)
+class SheetRequest:
+    """Unique identity of a Google Sheets request."""
+
+    sheet_name: str
+    sheet_id: str | None
+    url: str | None
+    query: str | None
+    parse_dates: bool
+    timeout: int | None
+
+
+# ==========================================================
+# CACHE
+# ==========================================================
+
+_sheet_cache: dict[SheetRequest, Future[pl.LazyFrame]] = {}
+_cache_lock = Lock()
+
+
+def _load_cached(request: SheetRequest) -> pl.LazyFrame:
+    """Share one in-flight download per request and cache successes."""
+
+    with _cache_lock:
+        future = _sheet_cache.get(request)
+        is_owner = future is None
+
+        if future is None:
+            future = Future()
+            _sheet_cache[request] = future
+
+    if not is_owner:
+        logger.debug(
+            "Reusing sheet request: %s",
+            request.sheet_name,
+        )
+        return future.result()
+
+    started = perf_counter()
+
+    logger.debug(
+        "Loading Google Sheet: %s",
+        request.sheet_name,
     )
+
+    try:
+        frame = _scan_google_sheet(
+            request.sheet_name,
+            sheet_id=request.sheet_id,
+            url=request.url,
+            query=request.query,
+            parse_dates=request.parse_dates,
+            timeout=request.timeout,
+        )
+
+    except BaseException as exc:
+        # Notify waiting threads even if the owner is interrupted.
+        # Do not remove a newer entry created after a cache clear.
+        with _cache_lock:
+            if _sheet_cache.get(request) is future:
+                del _sheet_cache[request]
+
+        future.set_exception(exc)
+        raise
+
+    future.set_result(frame)
+
+    logger.debug(
+        "Loaded Google Sheet %s in %.2fs",
+        request.sheet_name,
+        perf_counter() - started,
+    )
+
+    return frame
+
+
+def clear_sheet_cache() -> None:
+    """Invalidate cached requests without cancelling active downloads."""
+
+    with _cache_lock:
+        _sheet_cache.clear()
+
+    logger.debug("Google Sheets cache cleared")
+
+
+# ==========================================================
+# GOOGLE SHEETS
+# ==========================================================
 
 
 def load_sheet(
@@ -61,49 +122,91 @@ def load_sheet(
     *,
     query: str | None = None,
     parse_dates: bool = True,
-    timeout: int | None = _TIMEOUT,  # accepted for drop-in compatibility; unused
+    timeout: int | None = _TIMEOUT,
 ) -> pl.LazyFrame:
-    """Load a Google Sheet tab as a cached Polars ``LazyFrame``.
+    """Load a Google Sheet using an ID or URL and cache the result."""
 
-    Signature-compatible with ``scan_google_sheet`` so existing call sites
-    can switch with just an import alias. Provide exactly one of
-    ``sheet_id`` or ``url``.
+    if not sheet_name.strip():
+        raise ValueError("sheet_name must not be empty.")
 
-    ``query`` is an optional Google Visualization API Query Language string
-    (columns referenced by spreadsheet letter, e.g.
-    ``"select A, C, K where YEAR(K) = 2026"``). Google applies it before the
-    download, so only matching rows/columns cross the wire -- use it to push
-    year/type filters server-side instead of pulling whole history.
-    """
     if (sheet_id is None) == (url is None):
         raise ValueError("Provide exactly one of sheet_id or url.")
-    return _scan_cached(sheet_id, sheet_name, url, query, parse_dates, timeout)
+
+    if sheet_id is not None and not sheet_id.strip():
+        raise ValueError("sheet_id must not be empty.")
+
+    if url is not None and not url.strip():
+        raise ValueError("url must not be empty.")
+
+    if timeout is not None and timeout <= 0:
+        raise ValueError("timeout must be greater than zero.")
+
+    return _load_cached(
+        SheetRequest(
+            sheet_name=sheet_name,
+            sheet_id=sheet_id,
+            url=url,
+            query=query,
+            parse_dates=parse_dates,
+            timeout=timeout,
+        )
+    )
 
 
 def load_gsheet_data(
     sheet_id: str,
     sheet_name: str,
     query: str | None = None,
+    *,
+    parse_dates: bool = True,
+    timeout: int | None = _TIMEOUT,
 ) -> pl.LazyFrame:
-    """Load a Google Sheet as a cached Polars ``LazyFrame`` (positional API)."""
-    return _scan_cached(sheet_id, sheet_name, None, query, True)
+    """Backward-compatible positional API for existing datasets."""
+
+    return load_sheet(
+        sheet_name=sheet_name,
+        sheet_id=sheet_id,
+        query=query,
+        parse_dates=parse_dates,
+        timeout=timeout,
+    )
 
 
-def clear_sheet_cache() -> None:
-    """Drop every memoised sheet -- forces the next read to hit the network."""
-    _scan_cached.cache_clear()
+# ==========================================================
+# EXCEL
+# ==========================================================
+
+
+def is_windows() -> bool:
+    """Return whether the application is running on Windows."""
+
+    return platform.system() == "Windows"
 
 
 def load_excel(file_path: ExcelFiles) -> pl.LazyFrame:
-    """Load an Excel file as a Polars ``LazyFrame``.
+    """Load an Excel source; preserve Windows-only behaviour."""
 
-    Excel sources only exist on Windows -- elsewhere this skips the read
-    and returns an empty ``LazyFrame`` instead of failing.
-    """
     file, sheet = file_path.value
+
     if not is_windows():
         logger.warning(
-            "Skipping Excel read for %s (%s): not running on Windows", file, sheet
+            "Skipping Excel read for %s (%s): not running on Windows",
+            file,
+            sheet,
         )
         return pl.LazyFrame()
-    return pl.read_excel(source=file, sheet_name=sheet).lazy()
+
+    started = perf_counter()
+
+    frame = pl.read_excel(
+        source=file,
+        sheet_name=sheet,
+    ).lazy()
+
+    logger.debug(
+        "Loaded Excel sheet %s in %.2fs",
+        sheet,
+        perf_counter() - started,
+    )
+
+    return frame

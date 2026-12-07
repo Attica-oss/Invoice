@@ -30,6 +30,7 @@ __all__ = [
     "add_day_name",
     "containers_enum",
     "enum_customer",
+    "public_holiday",
     "shipper",
     "shipping_line",
 ]
