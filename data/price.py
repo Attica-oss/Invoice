@@ -6,7 +6,6 @@ from functools import lru_cache
 
 import polars as pl
 
-from data_source.config import TIMEOUT as _TIMEOUT
 from data_source.make_dataset import load_sheet as scan_google_sheet
 from data_source.sheet_ids import BC_ITEMS_SHEET_NAME, MASTER_ID, PRICE_SHEET_NAME
 from type_casting import PolarsEnum
@@ -42,7 +41,7 @@ def price_table() -> pl.LazyFrame:
         sheet_id=MASTER_ID,
         sheet_name=PRICE_SHEET_NAME,
         parse_dates=True,
-        timeout=_TIMEOUT,
+        timeout=300,
     )
 
     # A blank EndingDate marks the currently-active price. The 0.3.0 Rust
@@ -85,9 +84,3 @@ def bc_items() -> pl.LazyFrame:
         pl.col("Unit Price").cast(pl.Float64).round(3),
     )
     return lf
-
-
-# Overtime %
-OVERTIME_150: float = 1.5
-OVERTIME_200: float = 2.0
-NORMAL_HOUR: float = 1.0

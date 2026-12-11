@@ -14,9 +14,6 @@ from scan_google_sheet import scan_google_sheet as _scan_google_sheet
 
 from data_source.excel_file_path import ExcelFiles
 
-_TIMEOUT = 300
-
-
 logger = logging.getLogger(__name__)
 
 
@@ -122,7 +119,7 @@ def load_sheet(
     *,
     query: str | None = None,
     parse_dates: bool = True,
-    timeout: int | None = _TIMEOUT,
+    timeout: int | None = 300,
 ) -> pl.LazyFrame:
     """Load a Google Sheet using an ID or URL and cache the result."""
 
@@ -159,7 +156,7 @@ def load_gsheet_data(
     query: str | None = None,
     *,
     parse_dates: bool = True,
-    timeout: int | None = _TIMEOUT,
+    timeout: int | None = 300,
 ) -> pl.LazyFrame:
     """Backward-compatible positional API for existing datasets."""
 

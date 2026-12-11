@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import polars as pl
 import pytest
 
-from src.sources import load_sheet as source
+from src.sources import google_sheets as source
 
 
 @pytest.fixture(autouse=True)

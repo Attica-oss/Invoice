@@ -9,13 +9,34 @@ from threading import Lock
 from time import perf_counter
 
 import polars as pl
-from scan_google_sheet import scan_google_sheet as _scan_google_sheet
-
-from data_source.config import TIMEOUT as _TIMEOUT
-
+from scan_google_sheet import scan_google_sheet
 logger = logging.getLogger(__name__)
 
+_TIMEOUT = 300
 
+
+
+def _scan_google_sheet(
+    sheet_name: str,
+    *,
+    sheet_id: str | None = None,
+    url: str | None = None,
+    query: str | None = None,
+    parse_dates: bool = True,
+    timeout: int | None = _TIMEOUT,
+) -> pl.LazyFrame:
+    """Load the scanner only when a Google Sheet is requested."""
+
+    from scan_google_sheet import scan_google_sheet
+
+    return scan_google_sheet(
+        sheet_name,
+        sheet_id=sheet_id,
+        url=url,
+        query=query,
+        parse_dates=parse_dates,
+        timeout=timeout,
+    )
 # ==========================================================
 # REQUEST MODEL
 # ==========================================================

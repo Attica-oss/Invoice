@@ -1,3 +1,6 @@
+import polars as pl
+
+from src.datasets.price_list import price_table
 from type_casting import PolarsEnum
 
 
